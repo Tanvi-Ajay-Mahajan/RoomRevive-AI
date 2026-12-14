@@ -425,7 +425,7 @@ export function createLocalClient() {
       return new LocalQuery(table);
     },
     storage: {
-      from(_bucket: string) {
+      from() {
         return {
           async upload(path: string, file: File | Blob) {
             try {
