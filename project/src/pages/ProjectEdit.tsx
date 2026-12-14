@@ -8,14 +8,12 @@ import {
   Card,
   ErrorState,
   Input,
-  PageHeader,
   Select,
 } from '@/components/ui';
 import { ROOM_TYPE_LABELS, STATUS_LABELS } from '@/lib/format';
 import type { MeasurementUnit, Project, ProjectStatus, RoomType, RoomImage } from '@/lib/types';
 
 export function EditProject({ project }: { project: Project }) {
-  const { user } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({
     name: project.name,
