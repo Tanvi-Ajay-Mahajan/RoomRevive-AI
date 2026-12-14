@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Trash2,
-  MapPin,
   Wallet,
   Ruler,
   Palette,
