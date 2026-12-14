@@ -1,18 +1,22 @@
+# RoomRevive AI — Vite + React client. The app lives in ./project, so the build
+# stage copies that folder and the final stage serves the produced dist bundle.
 FROM node:26-alpine AS build
 RUN apk upgrade --no-cache
 WORKDIR /app
-COPY package*.json ./
+COPY project/package*.json ./
 RUN npm install
-COPY . .
+COPY project/ ./
 RUN npm run build
-FROM python:3-alpine
+
+FROM node:26-alpine
 # The date keys the build cache so this layer installs today's OS fixes; AppJet keeps it current on deploy.
 RUN echo "os-refresh 2026-12-14" && apk upgrade --no-cache
 WORKDIR /app
-COPY --from=build /app/dist ./
-ENV PORT=3000
+ENV NODE_ENV=production \
+    PORT=3000
+COPY --from=build /app/dist ./dist
+COPY project/server.mjs ./server.mjs
+RUN chown -R node:node /app
+USER node
 EXPOSE 3000
-RUN mkdir -p /app /home/appjet && chown -R 10001:10001 /app /home/appjet
-ENV HOME=/home/appjet
-USER 10001:10001
-CMD python3 -m http.server "$PORT" --bind 0.0.0.0
+CMD ["node", "server.mjs"]
