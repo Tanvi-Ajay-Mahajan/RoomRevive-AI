@@ -51,6 +51,7 @@ export async function loadDashboardData(
     supabase
       .from('projects')
       .select('*')
+      .eq('user_id', userId)
       .order('created_at', { ascending: false }),
     supabase
       .from('room_images')
@@ -80,9 +81,6 @@ export async function loadDashboardData(
     if (!ownedProjectIds.has(img.project_id)) continue;
     if (!firstPhotoByProject[img.project_id]) firstPhotoByProject[img.project_id] = img;
   }
-
-  const paths = Object.values(firstPhotoByProject).map((i) => i.storage_path);
-  const urls = await signedUrls(paths);
 
   const activity: ActivityItem[] = [];
   const projectNames = new Map(projects.map((p) => [p.id, p.name]));
