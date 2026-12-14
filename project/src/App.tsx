@@ -9,11 +9,9 @@ import { NewProject } from '@/pages/NewProject';
 import { ProjectDetail } from '@/pages/ProjectDetail';
 import { MyProjects, Settings } from '@/pages/FeaturePages';
 import { ExpensesPage } from '@/pages/ExpensesPage';
-import {
-  AnalysisPage,
-  DesignGalleryPage,
-  ReportsPage,
-} from '@/pages/ComingSoonPages';
+import { AnalysisPage } from '@/pages/AnalysisPage';
+import { DesignGalleryPage } from '@/pages/DesignGalleryPage';
+import { ReportsPage } from '@/pages/ReportsPage';
 import { TasksPage } from '@/pages/TasksPage';
 import { ProgressPage } from '@/pages/ProgressPage';
 import { MaterialCalculatorPage } from '@/pages/MaterialCalculatorPage';
