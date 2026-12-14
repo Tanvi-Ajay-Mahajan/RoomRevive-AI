@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Trash2, Pencil, Database, HardDrive } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Trash2, Database, HardDrive } from 'lucide-react';
 import { supabase, isLocalMode, storageModeLabel } from '@/lib/supabase';
 import { clearLocalData } from '@/lib/localBackend';
 import { useAuth } from '@/context/AuthContext';
@@ -8,14 +8,12 @@ import {
   Button,
   Card,
   ErrorState,
-  Input,
   LinkButton,
   PageHeader,
   Spinner,
-  Select,
 } from '@/components/ui';
 import { formatINR, ROOM_TYPE_LABELS, STYLE_LABELS } from '@/lib/format';
-import type { Project, RoomImage } from '@/lib/types';
+import type { Project } from '@/lib/types';
 
 export function MyProjects() {
   const [projects, setProjects] = useState<Project[] | null>(null);
