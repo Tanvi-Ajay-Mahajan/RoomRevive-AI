@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Calculator, Ruler, Sparkles } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
-import { Button, Card, EmptyState, ErrorState, Input, PageHeader, Select, Spinner } from '@/components/ui';
+import { Card, EmptyState, ErrorState, Input, PageHeader, Select, Spinner } from '@/components/ui';
 import type { Project } from '@/lib/types';
 import { formatINR } from '@/lib/format';
 
