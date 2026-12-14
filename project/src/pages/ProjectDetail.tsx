@@ -247,10 +247,9 @@ export function ProjectDetail() {
         </span>
         <div className="w-48">
           <Select
-            label="Update status"
+            label={statusSaving ? 'Saving status…' : 'Update status'}
             value={project.status}
             onChange={handleStatusChange}
-            disabled={statusSaving}
             options={Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))}
           />
         </div>
