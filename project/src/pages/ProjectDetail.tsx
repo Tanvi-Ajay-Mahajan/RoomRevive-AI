@@ -11,11 +11,14 @@ import {
   Flag,
   Pencil,
   ImagePlus,
+  Sparkles,
+  Images,
+  FileText,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import type { Project, RoomImage } from '@/lib/types';
-import { Button, Card, ErrorState, PageHeader, Spinner } from '@/components/ui';
+import { Button, Card, ErrorState, PageHeader, Select, Spinner } from '@/components/ui';
 import { EditProject, ProjectGallery } from '@/pages/ProjectEdit';
 import {
   EXPERIENCE_LABELS,
@@ -40,6 +43,7 @@ export function ProjectDetail() {
   const [deleting, setDeleting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [statusSaving, setStatusSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -103,6 +107,22 @@ export function ProjectDetail() {
       setError(err instanceof Error ? err.message : 'Failed to delete project.');
       setDeleting(false);
     }
+  }
+
+  async function handleStatusChange(nextStatus: string) {
+    if (!project || nextStatus === project.status) return;
+    setStatusSaving(true);
+    setError(null);
+    const { error: updateError } = await supabase
+      .from('projects')
+      .update({ status: nextStatus })
+      .eq('id', project.id);
+    if (updateError) {
+      setError(updateError.message);
+    } else {
+      setProject({ ...project, status: nextStatus as Project['status'] });
+    }
+    setStatusSaving(false);
   }
 
   async function handleAddPhotos(files: FileList | null) {
@@ -221,8 +241,19 @@ export function ProjectDetail() {
 
       {error && <ErrorState message={error} />}
 
-      <div className="mb-6 inline-flex rounded-full bg-primary-50 px-3.5 py-1.5 text-xs font-medium text-primary-800">
-        {STATUS_LABELS[project.status]}
+      <div className="mb-6 flex flex-wrap items-end gap-3">
+        <span className="inline-flex rounded-full bg-primary-50 px-3.5 py-1.5 text-xs font-medium text-primary-800">
+          {STATUS_LABELS[project.status]}
+        </span>
+        <div className="w-48">
+          <Select
+            label="Update status"
+            value={project.status}
+            onChange={handleStatusChange}
+            disabled={statusSaving}
+            options={Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))}
+          />
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -261,14 +292,37 @@ export function ProjectDetail() {
         )}
       </div>
 
-      <div className="mt-10 rounded-2xl border border-dashed border-neutral-200 bg-neutral-50/60 px-6 py-8 text-center">
-        <p className="text-sm font-medium text-charcoal-800">
-          AI analysis, design concepts and planning tools arrive in the next phase
-        </p>
-        <p className="mx-auto mt-1 max-w-md text-xs text-neutral-500">
-          Your room photographs and details are saved. Room analysis, budget
-          optimisation and DIY planning will build on this project.
-        </p>
+      <div className="mt-10 grid gap-3 sm:grid-cols-3">
+        <Link
+          to={`/analysis?project=${project.id}`}
+          className="group rounded-2xl border border-neutral-200 bg-white p-5 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
+        >
+          <Sparkles className="h-4 w-4 text-primary-700" />
+          <p className="mt-2 text-sm font-semibold text-charcoal-900">Room analysis</p>
+          <p className="mt-0.5 text-xs text-neutral-500">
+            Measure this room's palette, light and tone from a photograph.
+          </p>
+        </Link>
+        <Link
+          to={`/designs?project=${project.id}`}
+          className="group rounded-2xl border border-neutral-200 bg-white p-5 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
+        >
+          <Images className="h-4 w-4 text-primary-700" />
+          <p className="mt-2 text-sm font-semibold text-charcoal-900">Design concepts</p>
+          <p className="mt-0.5 text-xs text-neutral-500">
+            Saved palettes, materials and lighting for this room.
+          </p>
+        </Link>
+        <Link
+          to={`/reports?project=${project.id}`}
+          className="group rounded-2xl border border-neutral-200 bg-white p-5 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
+        >
+          <FileText className="h-4 w-4 text-primary-700" />
+          <p className="mt-2 text-sm font-semibold text-charcoal-900">Project report</p>
+          <p className="mt-0.5 text-xs text-neutral-500">
+            Full budget, task and progress report you can print.
+          </p>
+        </Link>
       </div>
     </div>
   );
