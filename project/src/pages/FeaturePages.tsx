@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Trash2, Pencil } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { ArrowLeft, Trash2, Pencil, Database, HardDrive } from 'lucide-react';
+import { supabase, isLocalMode, storageModeLabel } from '@/lib/supabase';
+import { clearLocalData } from '@/lib/localBackend';
 import { useAuth } from '@/context/AuthContext';
 import {
   Button,
   Card,
   ErrorState,
   Input,
+  LinkButton,
   PageHeader,
   Spinner,
   Select,
@@ -85,38 +87,86 @@ export function MyProjects() {
 }
 
 export function Settings() {
-  const { user } = useAuth();
-  return (
-    <div>
-      <PageHeader title="Settings" subtitle="Your account and preferences." />
-      <Card className="max-w-lg p-6">
-        <p className="text-sm text-neutral-500">Signed in as</p>
-        <p className="mt-1 font-medium text-charcoal-900">{user?.email}</p>
-        <p className="mt-4 text-xs leading-relaxed text-neutral-400">
-          More preference options (notification settings, default currency,
-          measurement units) arrive in later phases.
-        </p>
-      </Card>
-    </div>
-  );
-}
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+  const [resetting, setResetting] = useState(false);
 
-export function ComingSoon({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
+  async function handleSignOut() {
+    await signOut();
+    navigate('/');
+  }
+
+  async function handleResetDeviceData() {
+    const confirmed = window.confirm(
+      'Delete every project, photo and account stored on this device? This cannot be undone.'
+    );
+    if (!confirmed) return;
+    setResetting(true);
+    clearLocalData();
+    await signOut();
+    navigate('/');
+  }
+
   return (
     <div>
-      <PageHeader title={title} subtitle={description} />
-      <Card className="p-8 text-center">
-        <p className="text-sm text-neutral-500">
-          This feature is part of an upcoming phase of RoomRevive AI and is not
-          available yet. Your existing projects and photos are safe.
-        </p>
-      </Card>
+      <PageHeader title="Settings" subtitle="Your account, storage and planning defaults." />
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="p-6">
+          <h2 className="text-sm font-semibold text-charcoal-900">Account</h2>
+          <p className="mt-4 text-xs uppercase tracking-wide text-neutral-400">Signed in as</p>
+          <p className="mt-1 break-all font-medium text-charcoal-900">{user?.email}</p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={handleSignOut}>
+              Sign out
+            </Button>
+            <LinkButton to="/projects" variant="ghost">
+              My projects
+            </LinkButton>
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <div className="flex items-center gap-2">
+            {isLocalMode ? (
+              <HardDrive className="h-4 w-4 text-primary-700" />
+            ) : (
+              <Database className="h-4 w-4 text-primary-700" />
+            )}
+            <h2 className="text-sm font-semibold text-charcoal-900">Data storage</h2>
+          </div>
+          <p className="mt-2 text-sm font-medium text-charcoal-800">{storageModeLabel}</p>
+          <p className="mt-2 text-xs leading-relaxed text-neutral-500">
+            {isLocalMode
+              ? 'No cloud database is connected, so every project, photo and account is kept in this browser only. Clearing browser storage or switching devices will not carry your data over. Connect a Supabase project to switch to cloud sync.'
+              : 'Projects, photos and reports are stored in your connected Supabase project, so they follow you across devices.'}
+          </p>
+          {isLocalMode && (
+            <Button variant="danger" className="mt-4" onClick={handleResetDeviceData} loading={resetting}>
+              <Trash2 className="h-4 w-4" />
+              Erase on-device data
+            </Button>
+          )}
+        </Card>
+
+        <Card className="p-6 lg:col-span-2">
+          <h2 className="text-sm font-semibold text-charcoal-900">Planning defaults</h2>
+          <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-neutral-400">Currency</dt>
+              <dd className="mt-0.5 text-sm text-charcoal-800">Indian Rupee (INR)</dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-neutral-400">Units</dt>
+              <dd className="mt-0.5 text-sm text-charcoal-800">Metres or feet, set per project</dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-neutral-400">Reports</dt>
+              <dd className="mt-0.5 text-sm text-charcoal-800">Print or save as PDF from Reports</dd>
+            </div>
+          </dl>
+        </Card>
+      </div>
     </div>
   );
 }
