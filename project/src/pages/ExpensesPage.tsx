@@ -13,7 +13,7 @@ import {
   Select,
   Spinner,
 } from '@/components/ui';
-import { formatINR, ROOM_TYPE_LABELS } from '@/lib/format';
+import { formatINR } from '@/lib/format';
 import type { Project } from '@/lib/types';
 
 const EXPENSE_CATEGORIES = [
