@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Button, Card, EmptyState, ErrorState, LinkButton, PageHeader, Select, Spinner } from '@/components/ui';
 import { formatINR, ROOM_TYPE_LABELS, STYLE_LABELS } from '@/lib/format';
 import { generateConcepts, type RoomAnalysis } from '@/lib/roomAnalysis';
+import { planConceptBudget, renderConceptPhoto } from '@/lib/conceptRender';
 import type { Project } from '@/lib/types';
 
 interface ConceptRow {
@@ -21,7 +22,45 @@ interface ConceptRow {
   cost_tier: string;
   budget_share: number;
   effort: string;
+  image_path?: string | null;
+  estimated_cost?: number | null;
+  cost_breakdown?: { label: string; amount: number }[] | null;
+  within_budget?: boolean | null;
   created_at: string;
+}
+
+function rowToAnalysis(row: AnalysisRow): RoomAnalysis {
+  return {
+    dominantColors: row.dominant_colors ?? [],
+    palette: row.palette ?? [],
+    brightness: Number(row.brightness) || 0,
+    contrast: Number(row.contrast) || 0,
+    saturation: Number(row.saturation) || 0,
+    warmth: Number(row.warmth) || 0,
+    lighting: (row.lighting as RoomAnalysis['lighting']) ?? 'moderate',
+    tone: (row.tone as RoomAnalysis['tone']) ?? 'neutral',
+    summary: row.summary ?? '',
+    recommendations: row.recommendations ?? [],
+    pixelSample: 0,
+    width: 0,
+    height: 0,
+  };
+}
+
+async function signedUrlFor(path: string): Promise<string | null> {
+  const { data } = await supabase.storage.from('room-photos').createSignedUrl(path, 3600);
+  return data?.signedUrl ?? null;
+}
+
+async function signedUrlsFor(rows: ConceptRow[]): Promise<Record<string, string>> {
+  const entries = await Promise.all(
+    rows.map(async (row) => [row.id, row.image_path ? await signedUrlFor(row.image_path) : null] as const)
+  );
+  const map: Record<string, string> = {};
+  for (const [id, url] of entries) {
+    if (url) map[id] = url;
+  }
+  return map;
 }
 
 interface AnalysisRow {
@@ -52,6 +91,8 @@ export function DesignGalleryPage() {
   const [projectId, setProjectId] = useState(searchParams.get('project') ?? '');
   const [concepts, setConcepts] = useState<ConceptRow[]>([]);
   const [analysis, setAnalysis] = useState<AnalysisRow | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [conceptUrls, setConceptUrls] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [conceptsLoading, setConceptsLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -80,25 +121,42 @@ export function DesignGalleryPage() {
     if (!projectId) return;
     let active = true;
     setConceptsLoading(true);
+    setConceptUrls({});
     (async () => {
-      const [{ data: conceptRows, error: conceptError }, { data: analysisRows }] = await Promise.all([
-        supabase
-          .from('design_concepts')
-          .select('*')
-          .eq('project_id', projectId)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('room_analyses')
-          .select('*')
-          .eq('project_id', projectId)
-          .order('created_at', { ascending: false })
-          .limit(1),
-      ]);
+      const [{ data: conceptRows, error: conceptError }, { data: analysisRows }, { data: imageRows }] =
+        await Promise.all([
+          supabase
+            .from('design_concepts')
+            .select('*')
+            .eq('project_id', projectId)
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('room_analyses')
+            .select('*')
+            .eq('project_id', projectId)
+            .order('created_at', { ascending: false })
+            .limit(1),
+          supabase
+            .from('room_images')
+            .select('*')
+            .eq('project_id', projectId)
+            .order('created_at', { ascending: false })
+            .limit(1),
+        ]);
       if (!active) return;
       if (conceptError) setError(conceptError.message);
-      setConcepts((conceptRows ?? []) as ConceptRow[]);
+      const rows = (conceptRows ?? []) as ConceptRow[];
       const latest = ((analysisRows ?? []) as AnalysisRow[])[0] ?? null;
+      const latestImage = ((imageRows ?? []) as { storage_path?: string | null }[])[0] ?? null;
+      const [resolvedPhoto, urls] = await Promise.all([
+        latestImage?.storage_path ? signedUrlFor(latestImage.storage_path) : Promise.resolve(null),
+        signedUrlsFor(rows),
+      ]);
+      if (!active) return;
+      setConcepts(rows);
       setAnalysis(latest);
+      setPhotoUrl(resolvedPhoto);
+      setConceptUrls((current) => ({ ...current, ...urls }));
       setConceptsLoading(false);
     })();
     return () => {
@@ -118,10 +176,37 @@ export function DesignGalleryPage() {
     setGenerating(true);
     setError(null);
     try {
-      const boards = generateConcepts(analysis as unknown as RoomAnalysis, project);
-      const payload = boards.map((board) => ({
+      const roomAnalysis = rowToAnalysis(analysis);
+      const boards = generateConcepts(roomAnalysis, project);
+      const createdAt = Date.now();
+      const prepared = await Promise.all(
+        boards.map(async (board, index) => {
+          const budget = planConceptBudget(board, project);
+          let imagePath: string | null = null;
+          try {
+            const blob = await renderConceptPhoto({
+              sourceUrl: photoUrl,
+              analysis: roomAnalysis,
+              project,
+              board,
+              index,
+              budget,
+            });
+            const path = `concepts/${user.id}/${project.id}-${createdAt}-${index}.jpg`;
+            const { error: uploadError } = await supabase.storage
+              .from('room-photos')
+              .upload(path, blob);
+            if (!uploadError) imagePath = path;
+          } catch {
+            // The concept board still saves even if its photo could not be rendered.
+          }
+          return { board, budget, imagePath };
+        })
+      );
+      const payload = prepared.map(({ board, budget, imagePath }) => ({
         project_id: project.id,
         user_id: user.id,
+        analysis_id: analysis.id,
         title: board.title,
         style: board.style,
         summary: board.summary,
@@ -132,6 +217,10 @@ export function DesignGalleryPage() {
         cost_tier: board.costTier,
         budget_share: board.budgetShare,
         effort: board.effort,
+        image_path: imagePath,
+        estimated_cost: budget.estimatedCost,
+        cost_breakdown: budget.breakdown,
+        within_budget: budget.withinBudget,
       }));
       const { data, error: insertError } = await supabase
         .from('design_concepts')
@@ -140,7 +229,10 @@ export function DesignGalleryPage() {
       if (insertError) {
         setError(insertError.message);
       } else {
-        setConcepts((current) => [...((data ?? []) as ConceptRow[]), ...current]);
+        const inserted = (data ?? []) as ConceptRow[];
+        const urls = await signedUrlsFor(inserted);
+        setConceptUrls((current) => ({ ...current, ...urls }));
+        setConcepts((current) => [...inserted, ...current]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Concepts could not be generated.');
@@ -227,9 +319,13 @@ export function DesignGalleryPage() {
                   dominant {analysis.dominant_colors?.[0]?.name ?? 'colour'}) to build three
                   directions for this {ROOM_TYPE_LABELS[project?.room_type ?? 'other']?.toLowerCase() ?? 'room'}.
                 </p>
+                <p className="mt-1.5 text-xs leading-relaxed text-neutral-500">
+                  Each direction renders an AI concept photo from your room photo with its cost kept
+                  within your {formatINR(Number(project?.budget) || 0)} renovation budget.
+                </p>
                 <Button className="mt-4 w-full" onClick={generate} loading={generating}>
                   <Sparkles className="h-4 w-4" />
-                  {generating ? 'Building concepts…' : 'Generate 3 concept boards'}
+                  {generating ? 'Generating AI photos…' : 'Generate 3 concept boards'}
                 </Button>
               </>
             ) : (
@@ -282,6 +378,22 @@ export function DesignGalleryPage() {
                   </div>
                 </div>
 
+                {concept.image_path && (
+                  <div className="mt-4 overflow-hidden rounded-xl border border-neutral-100 bg-neutral-50">
+                    {conceptUrls[concept.id] ? (
+                      <img
+                        src={conceptUrls[concept.id]}
+                        alt={`AI concept photo for ${concept.title}`}
+                        className="aspect-[16/10] w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex aspect-[16/10] items-center justify-center">
+                        <Spinner label="Loading concept photo…" />
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="mt-4 flex flex-wrap gap-2">
                   {(concept.palette ?? []).map((entry) => (
                     <div key={`${concept.id}-${entry.role}-${entry.hex}`} className="flex items-center gap-2 rounded-xl border border-neutral-100 px-2 py-1.5">
@@ -328,15 +440,28 @@ export function DesignGalleryPage() {
                 <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-neutral-100 pt-4 text-xs text-neutral-500">
                   <span className="flex items-center gap-1.5">
                     <IndianRupee className="h-3.5 w-3.5" />
-                    {concept.budget_share
-                      ? `About ${formatINR(concept.budget_share)} of the project budget`
-                      : 'Budget not set for this project'}
+                    {concept.estimated_cost
+                      ? `Estimated ${formatINR(concept.estimated_cost)}${concept.within_budget === false ? ' — over budget' : concept.within_budget ? ' — within budget' : ''}`
+                      : concept.budget_share
+                        ? `About ${formatINR(concept.budget_share)} of the project budget`
+                        : 'Budget not set for this project'}
                   </span>
                   <span>Effort: {concept.effort}</span>
                   <span className="ml-auto text-neutral-400">
                     Saved {new Date(concept.created_at).toLocaleDateString('en-IN')}
                   </span>
                 </div>
+
+                {concept.cost_breakdown && concept.cost_breakdown.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-neutral-500">
+                    {concept.cost_breakdown.map((line) => (
+                      <span key={line.label}>
+                        {line.label}:{' '}
+                        <span className="font-medium text-charcoal-800">{formatINR(line.amount)}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </Card>
             ))
           )}
