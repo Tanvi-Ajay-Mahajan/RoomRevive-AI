@@ -192,7 +192,7 @@ export function DesignGalleryPage() {
               index,
               budget,
             });
-            const path = `concepts/${user.id}/${project.id}-${createdAt}-${index}.jpg`;
+            const path = `${user.id}/concepts/${project.id}-${createdAt}-${index}.jpg`;
             const { error: uploadError } = await supabase.storage
               .from('room-photos')
               .upload(path, blob);

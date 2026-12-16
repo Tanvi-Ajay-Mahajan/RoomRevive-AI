@@ -134,18 +134,6 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-function blendRegion(
-  data: Uint8ClampedArray,
-  index: number,
-  r: number,
-  g: number,
-  b: number,
-  weight: number
-): [number, number, number] {
-  if (weight <= 0) return [data[index], data[index + 1], data[index + 2]];
-  return [r, g, b];
-}
-
 /**
  * Re-render the uploaded room photo in the concept palette: pixels close to the
  * measured wall colour are repainted, saturated objects (furniture, plants) are
@@ -222,9 +210,9 @@ function paintRoomPhoto(
         }
       }
 
-      r = blendRegion(d, i, target[0], target[1], target[2], wallWeight)[0];
-      g = d[i] * (1 - wallWeight) + target[1] * wallWeight;
-      b = d[i + 2] * (1 - wallWeight) + target[2] * wallWeight;
+      r = r * (1 - wallWeight) + target[0] * wallWeight;
+      g = g * (1 - wallWeight) + target[1] * wallWeight;
+      b = b * (1 - wallWeight) + target[2] * wallWeight;
 
       // Style + tier grade (saturation, contrast, brightness, warmth)
       const grey = 0.299 * r + 0.587 * g + 0.114 * b;
