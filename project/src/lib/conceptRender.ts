@@ -161,7 +161,7 @@ function paintRoomPhoto(
   const accent = hexToRgb(accentEntry?.hex ?? '#b5603c');
   const sourceWall = hexToRgb(analysis.dominantColors?.[0]?.hex ?? '#c9bda9');
   const sourceLum = Math.max(40, luminance(sourceWall));
-  const sourceSat = Math.max(sourceWall) - Math.min(sourceWall);
+  const sourceSat = Math.max(...sourceWall) - Math.min(...sourceWall);
 
   const style = project.style;
   const tier = board.costTier;
